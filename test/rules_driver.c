@@ -133,6 +133,41 @@ static void test_armed_tap_gate(void)
     assert(qol_tap_allowed(QOL_BLOCK_TAP_ARMED, 0, 0) == 1);
 }
 
+static unsigned reversed(unsigned cfg, unsigned *held, unsigned code, int value)
+{
+    struct input_event ev = { .type = EV_KEY, .code = (unsigned short)code, .value = value };
+    qol_reverse_keys(cfg, held, &ev, 1);
+    assert(ev.type == EV_KEY && ev.value == value);
+    return ev.code;
+}
+
+static void test_reverse_joystick(void)
+{
+    static const unsigned KEYS[][3] = {
+        { KEY_UP, KEY_DOWN, QOL_REVERSE_UP_DOWN },       { KEY_DOWN, KEY_UP, QOL_REVERSE_UP_DOWN },
+        { KEY_LEFT, KEY_RIGHT, QOL_REVERSE_LEFT_RIGHT }, { KEY_RIGHT, KEY_LEFT, QOL_REVERSE_LEFT_RIGHT },
+    };
+    unsigned held = 0;
+    for (int k = 0; k < 4; k++) {
+        const unsigned both = QOL_REVERSE_UP_DOWN | QOL_REVERSE_LEFT_RIGHT;
+        for (int v = 1; v >= 0; v--) {
+            assert(reversed(KEYS[k][2], &held, KEYS[k][0], v) == KEYS[k][1]);
+            assert(reversed(both & ~KEYS[k][2], &held, KEYS[k][0], v) == (v ? KEYS[k][1] : KEYS[k][0]));
+        }
+        assert(held == 0);
+        /* switched on while held: the release still matches the press */
+        assert(reversed(0u, &held, KEYS[k][0], 1) == KEYS[k][0]);
+        assert(reversed(both, &held, KEYS[k][0], 2) == KEYS[k][0]);
+        assert(reversed(both, &held, KEYS[k][0], 0) == KEYS[k][0]);
+        assert(held == 0);
+    }
+    /* other keys and events pass */
+    assert(reversed(~0u, &held, KEY_ENTER, 1) == KEY_ENTER);
+    struct input_event syn = { .type = EV_SYN, .code = KEY_UP };
+    qol_reverse_keys(~0u, &held, &syn, 1);
+    assert(syn.code == KEY_UP);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "--keys") == 0) {
@@ -144,6 +179,7 @@ int main(int argc, char **argv)
     test_notifications();
     test_osd_classes();
     test_armed_tap_gate();
+    test_reverse_joystick();
     printf("qol_rules: ok\n");
     return 0;
 }

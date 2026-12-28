@@ -10,6 +10,7 @@
 #ifndef TG_QOL_RULES_H
 #define TG_QOL_RULES_H
 
+#include <linux/input.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -30,6 +31,8 @@ enum {
     QOL_OSD_AIRCRAFT      = 1u << 11,
     QOL_OSD_GUIDES        = 1u << 12,
     QOL_LOG_DEBUG         = 1u << 13,
+    QOL_REVERSE_UP_DOWN   = 1u << 14,
+    QOL_REVERSE_LEFT_RIGHT = 1u << 15,
 };
 
 /* Stock DJI notification IDs owned by the analog mod (stock_ui.c) — never touch them here */
@@ -59,6 +62,8 @@ static const qol_cfg_spec QOL_CFG_SPECS[] = {
     { "hide_diopter_popup",  QOL_HIDE_DIOPTER,      0 },
     { "block_tap_armed",     QOL_BLOCK_TAP_ARMED,   1 },
     { "stay_awake",          QOL_STAY_AWAKE,        0 },
+    { "reverse_up_down",     QOL_REVERSE_UP_DOWN,   0 },
+    { "reverse_left_right",  QOL_REVERSE_LEFT_RIGHT, 0 },
     { "hide_osd_goggles_bat",QOL_OSD_GOGGLES_BAT,   0 },
     { "hide_osd_sd",         QOL_OSD_SD,            0 },
     { "hide_osd_rec",        QOL_OSD_REC,           0 },
@@ -307,6 +312,29 @@ static inline int qol_tap_allowed(unsigned cfg, int armed, int realview_open)
 {
     if (realview_open) return 1;
     return !((cfg & QOL_BLOCK_TAP_ARMED) && armed);
+}
+
+/* Swap the joystick's directions on the reversed axes. *held: the keys now down that were swapped (bits) or
+ * passed as they are (bits << 4), so a repeat or release always follows its press, also when the setting
+ * changes in between. */
+static inline void qol_reverse_keys(unsigned cfg, unsigned *held, struct input_event *ev, size_t n)
+{
+    static const struct { unsigned short code, other; unsigned bit; } KEYS[] = {
+        { KEY_UP, KEY_DOWN, QOL_REVERSE_UP_DOWN },       { KEY_DOWN, KEY_UP, QOL_REVERSE_UP_DOWN },
+        { KEY_LEFT, KEY_RIGHT, QOL_REVERSE_LEFT_RIGHT }, { KEY_RIGHT, KEY_LEFT, QOL_REVERSE_LEFT_RIGHT },
+    };
+    for (size_t i = 0; i < n; i++) {
+        if (ev[i].type != EV_KEY) continue;
+        for (unsigned k = 0; k < 4; k++) {
+            if (ev[i].code != KEYS[k].code) continue;
+            const unsigned swapped = 1u << k, passed = swapped << 4;
+            const int swap = (*held & swapped) || (!(*held & passed) && (cfg & KEYS[k].bit));
+            *held &= ~(swapped | passed);
+            if (ev[i].value != 0) *held |= swap ? swapped : passed;
+            if (swap) ev[i].code = KEYS[k].other;
+            break;
+        }
+    }
 }
 
 #endif /* TG_QOL_RULES_H */

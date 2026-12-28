@@ -15,6 +15,8 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 | `hide_diopter_popup` | off | Suppresses phantom diopter/IPD adjustment popups that flash when dials are locked. |
 | `block_tap_armed` | on | Blocks double-tap Real View while an O4 aircraft is armed (plus 5 s after disarm), while keeping double-tap working on the ground and always allowing you to close Real View. |
 | `stay_awake` | off | Prevents DJI's screensaver and auto-sleep while idle (remember to power off the goggles after flying). |
+| `reverse_up_down` | off | Swaps up and down on the goggles' joystick, in every menu. |
+| `reverse_left_right` | off | Swaps left and right on the goggles' joystick, in every menu. |
 | `hide_osd_goggles_bat` | off | Hides DJI's stock goggles battery indicator. |
 | `hide_osd_sd` | off | Hides DJI's stock goggles and air-unit SD card icons without affecting REC indicators. |
 | `hide_osd_rec` | off | Hides DJI's stock REC, capture, and pano indicators (`DuOSDRecStateGroupWithTime`, `DuOSDCaptureIndicator`, `DuOSDPanoIndicator`, `DuOSDScreenRecordIcon`) without hiding the SD card icons. |
