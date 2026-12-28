@@ -18,6 +18,8 @@
  *     armed state plus a 5 s post-disarm grace period. Closing Real View always passes.
  *   - FCC mode on or off (fcc.c): answers the stock UI's lookup of the FCC marker file and fixes the message it sends to
  *     the radio and the drone; the setting "fcc" is read where it is used (a lookup is once a link).
+ *   - Reverse joystick: dji_glasses reads the joystick and passes it on as keys through uinput; the two
+ *     directions are swapped in that write, so the stock UI, the console and other mods all get them reversed.
  *   - Keep goggles awake: holds MxPowerManagementIdleManager busy while enabled and
  *     releases it cleanly when disabled (matching the analog mod's stock_ui.c).
  *
@@ -32,11 +34,17 @@
 #define _GNU_SOURCE
 #endif
 #include <dlfcn.h>
+#include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/sysmacros.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "tg.h"
 #include "tg_sym.h"
@@ -466,6 +474,42 @@ static void patch_double_tap(void)
     dl_iterate_phdr(dt_patch_cb, &p);
     g_tap_patched = (g_real_vst_tap != NULL) + (g_real_vlv_tap != NULL);
     TG_LOG(H, TG_INFO, "double-tap armed gate: patched %d/2 slots in %s", g_tap_patched, DT_APP_UTIL);
+}
+
+/* ---- Reverse joystick ------------------------------------------------------ */
+
+static int is_uinput(int fd)
+{
+    struct stat st;
+    return fstat(fd, &st) == 0 && S_ISCHR(st.st_mode) && st.st_rdev == makedev(10, 223);
+}
+
+static ssize_t stick_write(int fd, const void *buf, size_t count)
+{
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    static unsigned held;
+    struct input_event ev[16];
+    if (active() && buf && count && count <= sizeof ev && count % sizeof ev[0] == 0) {
+        const int saved = errno;
+        const int ours = is_uinput(fd);
+        errno = saved;
+        if (ours) {
+            memcpy(ev, buf, count);
+            pthread_mutex_lock(&mu);
+            qol_reverse_keys(cfg_now(), &held, ev, count / sizeof ev[0]);
+            pthread_mutex_unlock(&mu);
+            buf = ev;
+        }
+    }
+    return (ssize_t)syscall(__NR_write, fd, buf, count);
+}
+
+EXPORT ssize_t write(int fd, const void *buf, size_t count) { return stick_write(fd, buf, count); }
+
+EXPORT ssize_t __write_chk(int fd, const void *buf, size_t count, size_t buf_size)
+{
+    if (count > buf_size) abort();      /* what bionic's own check does */
+    return stick_write(fd, buf, count);
 }
 
 /* ---- Config & Lifecycle --------------------------------------------------- */
